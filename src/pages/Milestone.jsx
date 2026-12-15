@@ -5,7 +5,7 @@ import { useFinanceData } from '../hooks/useData'
 import { PageHeader, Spinner, ErrorBox, Section, Empty, StatCard, ProgressBar } from '../components/ui'
 import { ChartCard, TrendLines, DataTable } from '../components/charts'
 import { useChartColors } from '../lib/chartTheme'
-import { milestone, savingsAccum, totalAccum, balanceSheet, netWorthGoal } from '../lib/calc'
+import { milestone, savingsAccum, totalAccum, balanceSheet, netWorthGoal, plannedSavings } from '../lib/calc'
 import { fmt0, fmtPct, fmtDuration } from '../lib/format'
 
 export default function Milestone() {
@@ -22,7 +22,9 @@ export default function Milestone() {
     if (!data) return null
     const accum = savingsAccum(new Date().getFullYear(), data.categories, data.entries, data.carryOver)
     const bs = balanceSheet(data.assets ?? [], data.portfolio ?? [], totalAccum(accum))
-    return { netWorth: bs.netWorth, goal: netWorthGoal(data.profile, bs.netWorth) }
+    const ty = Number(data.profile?.net_worth_target_year)
+    const planned = ty ? plannedSavings(data.categories, data.entries, ty) : 0
+    return { netWorth: bs.netWorth, goal: netWorthGoal(data.profile, bs.netWorth, new Date(), planned) }
   }, [data])
 
   if (isLoading) return <Spinner />
@@ -222,37 +224,54 @@ function NetWorthGoalCard({ nw }) {
     )
   }
 
+  const ok = goal.onTrack
   return (
     <div
       className={`card-pad border-2 ${
-        goal.reached
+        ok
           ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30'
-          : 'border-indigo-200 dark:border-indigo-900'
+          : 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/30'
       }`}
     >
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <Link to="/balance" className="flex items-center gap-2 font-semibold hover:underline">
-          <Landmark size={17} className={goal.reached ? 'text-emerald-600' : 'text-emerald-500'} />
-          เป้าหมายความมั่งคั่งสุทธิ {fmt0(goal.target)} บาท ภายในปี {goal.targetYear}
-        </Link>
-        <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{fmtPct(goal.progress)}</span>
+      <div className="flex flex-wrap items-start gap-4">
+        <Landmark size={30} className={`shrink-0 ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`} />
+        <div className="min-w-0 flex-1">
+          <Link to="/balance" className="text-sm font-semibold text-slate-600 hover:underline dark:text-slate-300">
+            เป้าหมายความมั่งคั่งสุทธิ {fmt0(goal.target)} บาท ภายในปี {goal.targetYear}
+          </Link>
+          <h2 className={`mt-0.5 text-lg font-bold ${ok ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+            {goal.reached ? 'ถึงเป้าแล้ว' : ok ? 'กำลังไปถูกทาง' : 'ยังไปไม่ถึงเป้า ถ้าออมเท่าเดิม'}
+          </h2>
+          <p className={`mt-1 text-sm ${ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+            ตามตัวเลขที่กรอกไว้ ถึงสิ้นปี {goal.targetYear} จะมีความมั่งคั่งสุทธิ{' '}
+            <strong className="num">{fmt0(goal.projectedFinal)}</strong> บาท{' '}
+            {ok ? (
+              <>เกินเป้าหมายอยู่ <strong className="num">{fmt0(-goal.gap)}</strong> บาท</>
+            ) : (
+              <>ยังขาดอีก <strong className="num">{fmt0(goal.gap)}</strong> บาท</>
+            )}
+          </p>
+          {!ok && (
+            <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">
+              ถ้าจะไปให้ถึง ต้องออมเพิ่มอีกเดือนละประมาณ{' '}
+              <strong className="num">{fmt0(goal.extraPerMonth)}</strong> บาท
+              จากที่วางแผนไว้ตอนนี้ (เหลือเวลา {fmtDuration(goal.monthsLeft)})
+            </p>
+          )}
+        </div>
       </div>
-      <ProgressBar value={Math.max(0, netWorth)} max={goal.target} tone={goal.reached ? 'income' : 'brand'} showPct={false} height="h-3" />
-      <div className="num mt-1.5 flex justify-between text-xs text-slate-500 dark:text-slate-400">
-        <span>{fmt0(netWorth)}</span>
-        <span>{fmt0(goal.target)}</span>
+
+      <div className="mt-4">
+        <div className="mb-1.5 flex items-baseline justify-between text-sm">
+          <span className="text-slate-600 dark:text-slate-400">ความคืบหน้า</span>
+          <span className="font-semibold">{fmtPct(goal.progress)}</span>
+        </div>
+        <ProgressBar value={Math.max(0, netWorth)} max={goal.target} tone={ok ? 'income' : 'brand'} showPct={false} height="h-3" />
+        <div className="num mt-1.5 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>{fmt0(netWorth)}</span>
+          <span>{fmt0(goal.target)}</span>
+        </div>
       </div>
-      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-        {goal.reached ? (
-          <>ถึงเป้าแล้ว เกินอยู่ <strong className="num">{fmt0(netWorth - goal.target)}</strong> บาท</>
-        ) : (
-          <>
-            ยังขาดอีก <strong className="num">{fmt0(goal.remain)}</strong> บาท ·
-            เหลือ {fmtDuration(goal.monthsLeft)} · ต้องเพิ่มเดือนละประมาณ{' '}
-            <strong className="num">{fmt0(goal.perMonth)}</strong> บาท
-          </>
-        )}
-      </p>
     </div>
   )
 }

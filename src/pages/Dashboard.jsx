@@ -72,7 +72,7 @@ export default function Dashboard() {
       key: 'savings-rate',
       pass: d.savingsRate >= 0.2,
       title: 'อัตราการออมอย่างน้อย 20% ของรายรับ',
-      detail: `ออมไป ${fmt0(d.ytd.saving)} จากรายรับ ${fmt0(d.ytd.income)} = ${fmtPct(d.savingsRate)}`,
+      detail: `${d.isFutureYear ? 'วางแผนออม' : 'ออมไป'} ${fmt0(d.ytd.saving)} จากรายรับ ${fmt0(d.ytd.income)} = ${fmtPct(d.savingsRate)}`,
       to: '/actual',
     },
     {
@@ -93,7 +93,7 @@ export default function Dashboard() {
       key: 'expense-ratio',
       pass: d.expenseRatio < 0.7,
       title: 'รายจ่ายไม่เกิน 70% ของรายรับ',
-      detail: `รายจ่าย ${fmt0(d.ytd.expense)} จากรายรับ ${fmt0(d.ytd.income)} = ${fmtPct(d.expenseRatio)}`,
+      detail: `${d.isFutureYear ? 'วางแผนจ่าย' : 'รายจ่าย'} ${fmt0(d.ytd.expense)} จากรายรับ ${fmt0(d.ytd.income)} = ${fmtPct(d.expenseRatio)}`,
       to: '/actual',
     },
     {
@@ -205,7 +205,8 @@ export default function Dashboard() {
           </div>
 
           {/* ---------- เช็กสุขภาพการเงิน ---------- */}
-          {!d.isFutureYear && <HealthChecklist checks={healthChecks} />}
+          {/* ปีอนาคต: คิดจากตัวเลขที่วางแผนไว้ทั้งปี และยอดสะสมคาดการณ์ ณ สิ้นปี */}
+          <HealthChecklist checks={healthChecks} projected={d.isFutureYear} year={year} />
 
           {/* ---------- กราฟหลัก ---------- */}
           <div className="cv-auto grid gap-4 lg:grid-cols-2">
@@ -453,16 +454,17 @@ export default function Dashboard() {
 // ---------------------------------------------------------------------------
 
 /** เช็กสุขภาพการเงิน — ผ่าน/ไม่ผ่านพร้อมตัวเลขจริงประกอบทุกข้อ */
-function HealthChecklist({ checks }) {
+function HealthChecklist({ checks, projected, year }) {
   const passed = checks.filter((c) => c.pass).length
   const allPass = passed === checks.length
   return (
     <Section
       title="เช็กสุขภาพการเงิน"
       subtitle={
-        allPass
+        (projected ? `คาดการณ์ ณ สิ้นปี ${year} จากตัวเลขที่วางแผนไว้ · ` : '') +
+        (allPass
           ? `ผ่านครบทั้ง ${checks.length} ข้อ — แข็งแรงมาก`
-          : `ผ่าน ${passed} จาก ${checks.length} ข้อ`
+          : `ผ่าน ${passed} จาก ${checks.length} ข้อ`)
       }
       right={
         <span className={`text-lg font-bold ${allPass ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'}`}>

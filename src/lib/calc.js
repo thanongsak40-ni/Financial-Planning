@@ -322,8 +322,30 @@ export function wealthRatios({ netWorth, totalAsset, totalLiability, liquid, avg
   }
 }
 
-/** ความคืบหน้าสู่เป้าหมายความมั่งคั่งสุทธิ */
-export function netWorthGoal(profile, netWorth, today = new Date()) {
+/**
+ * ยอดออมที่กรอกล่วงหน้าไว้ ตั้งแต่เดือนถัดจากเดือนนี้ → ธันวาคมของปี toYear
+ * (นับแบบเดียวกับเส้น "ตามที่กรอกไว้" ในหน้าเส้นทางสู่เป้าหมาย)
+ */
+export function plannedSavings(categories, entries, toYear, today = new Date()) {
+  const thisYear = today.getFullYear()
+  const thisMonth = today.getMonth() + 1
+  const ids = new Set(categories.filter((c) => c.section === 'saving' && c.active).map((c) => c.id))
+  let sum = 0
+  for (const e of entries) {
+    const y = Number(e.year)
+    const m = Number(e.month)
+    if (e.type !== 'actual' || !ids.has(e.category_id) || y > toYear) continue
+    if (y > thisYear || (y === thisYear && m > thisMonth)) sum += n(e.amount)
+  }
+  return sum
+}
+
+/**
+ * ความคืบหน้าสู่เป้าหมายความมั่งคั่งสุทธิ
+ * @param plannedAdd ยอดออมที่กรอกล่วงหน้าไว้ถึงสิ้นปีเป้าหมาย (จาก plannedSavings)
+ *                   ใช้คาดการณ์ว่าถึงสิ้นปีเป้าหมายจะมีความมั่งคั่งเท่าไร
+ */
+export function netWorthGoal(profile, netWorth, today = new Date(), plannedAdd = 0) {
   const target = n(profile?.net_worth_target)
   const targetYear = Number(profile?.net_worth_target_year)
   if (!target || !targetYear) return { configured: false }
@@ -332,6 +354,9 @@ export function netWorthGoal(profile, netWorth, today = new Date()) {
   // นับเดือนที่เหลือถึงสิ้นปีเป้าหมาย
   const monthsLeft = Math.max(0, (targetYear - thisYear) * 12 + (12 - (today.getMonth() + 1)))
   const remain = Math.max(0, target - netWorth)
+  // คาดการณ์ ณ สิ้นปีเป้าหมาย = ตอนนี้ + ที่วางแผนจะออมเพิ่ม (สินทรัพย์อื่น/หนี้ถือว่าคงที่)
+  const projectedFinal = netWorth + plannedAdd
+  const gap = target - projectedFinal
 
   return {
     configured: true,
@@ -343,6 +368,10 @@ export function netWorthGoal(profile, netWorth, today = new Date()) {
     progress: target ? netWorth / target : 0,
     reached: netWorth >= target,
     expired: targetYear < thisYear,
+    projectedFinal,
+    gap, // > 0 = ยังขาด, <= 0 = เกินเป้า
+    onTrack: gap <= 0,
+    extraPerMonth: gap > 0 ? gap / Math.max(1, monthsLeft) : 0,
   }
 }
 
@@ -637,6 +666,10 @@ export function dashboard(year, data, today = new Date()) {
     .filter((a) => emergencyIds.has(a.id))
     .reduce((s, a) => s + (a.current ?? a.projected), 0)
 
+  // เป้าหมายเฉพาะปีที่เลือก — ตารางเก็บทุกปีรวมกัน (หน้าเป้าหมายปีก็กรองแบบเดียวกัน)
+  const goalsOfYear = (goals ?? []).filter((g) => Number(g.year) === year)
+  const yearGoals = { total: goalsOfYear.length, done: goalsOfYear.filter((g) => g.done).length, items: goalsOfYear }
+
   return {
     year,
     nowMonth,
@@ -658,7 +691,7 @@ export function dashboard(year, data, today = new Date()) {
     portfolio: port,
     allocation: allocation(accum, isFutureYear ? 'projected' : 'current'),
     expenseByCat,
-    goals: { total: goals.length, done: goals.filter((g) => g.done).length, items: goals },
+    goals: yearGoals,
     tax: taxSummary(taxItems),
     health: {
       avgExpense,
