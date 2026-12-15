@@ -5,7 +5,8 @@ import { useFinanceData, useUpdateProfile, useWipeMyData } from '../hooks/useDat
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../components/Toast'
 import { PageHeader, Spinner, ErrorBox, Section, Field, MoneyInput, Modal } from '../components/ui'
-import { fmt0, fmtDate } from '../lib/format'
+import { fmt0 } from '../lib/format'
+import { goalYearOf } from '../lib/calc'
 
 export default function Settings() {
   const { data, isLoading, error, refetch } = useFinanceData()
@@ -25,7 +26,7 @@ export default function Settings() {
     setProfile({
       display_name: data.profile?.display_name ?? '',
       birth_date: data.profile?.birth_date ?? '',
-      target_age: data.profile?.target_age ?? '',
+      target_year: goalYearOf(data.profile) ?? '',
       target_amount: Number(data.profile?.target_amount) || 0,
       net_worth_target: Number(data.profile?.net_worth_target) || 0,
       net_worth_target_year: data.profile?.net_worth_target_year ?? '',
@@ -37,17 +38,15 @@ export default function Settings() {
 
   const set = (k, v) => setProfile((p) => ({ ...p, [k]: v }))
 
-  const goalYear =
-    profile.birth_date && profile.target_age
-      ? new Date(profile.birth_date).getFullYear() + Number(profile.target_age)
-      : null
+  const goalYear = Number(profile.target_year) || null
+  const ageAtGoal = goalYear && profile.birth_date ? goalYear - new Date(profile.birth_date).getFullYear() : null
 
   const saveProfile = () =>
     updateProfile.mutate(
       {
         display_name: profile.display_name || null,
         birth_date: profile.birth_date || null,
-        target_age: profile.target_age ? Number(profile.target_age) : null,
+        target_year: profile.target_year ? Number(profile.target_year) : null,
         target_amount: profile.target_amount || null,
         net_worth_target: profile.net_worth_target || null,
         net_worth_target_year: profile.net_worth_target_year ? Number(profile.net_worth_target_year) : null,
@@ -115,7 +114,7 @@ export default function Settings() {
             <Field label="ชื่อที่ใช้แสดง">
               <input className="input" value={profile.display_name} onChange={(e) => set('display_name', e.target.value)} placeholder="ชื่อของคุณ" />
             </Field>
-            <Field label="วันเกิด" hint="ใช้คำนวณว่าเหลือเวลาอีกเท่าไรถึงเป้าหมาย">
+            <Field label="วันเกิด" hint="ใช้บอกว่าจะถึงเป้าหมายตอนอายุเท่าไร">
               <input type="date" className="input" value={profile.birth_date || ''} onChange={(e) => set('birth_date', e.target.value)} />
             </Field>
             <button onClick={saveProfile} disabled={updateProfile.isPending} className="btn-primary">
@@ -132,15 +131,15 @@ export default function Settings() {
         >
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="อยากไปให้ถึงตอนอายุ (ปี)">
+              <Field label="อยากไปให้ถึงภายในสิ้นปี (ค.ศ.)">
                 <input
                   type="number"
-                  min="1"
-                  max="120"
+                  min="1900"
+                  max="2200"
                   className="input num text-right"
-                  value={profile.target_age}
-                  onChange={(e) => set('target_age', e.target.value)}
-                  placeholder="เช่น 40"
+                  value={profile.target_year}
+                  onChange={(e) => set('target_year', e.target.value)}
+                  placeholder={`เช่น ${new Date().getFullYear() + 5}`}
                 />
               </Field>
               <Field label="จำนวนเงินที่ตั้งใจจะมี (บาท)">
@@ -151,14 +150,9 @@ export default function Settings() {
             {goalYear && profile.target_amount > 0 && (
               <p className="rounded-lg bg-indigo-50 px-3 py-2.5 text-sm text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300">
                 เป้าหมาย: มีเงินออม/ลงทุนสะสม <strong className="num">{fmt0(profile.target_amount)}</strong> บาท
-                ภายในปี <strong className="num">{goalYear}</strong>
-                {profile.birth_date && (
-                  <> (ประมาณ {fmtDate(new Date(goalYear, new Date(profile.birth_date).getMonth(), new Date(profile.birth_date).getDate()))})</>
-                )}
+                ภายในสิ้นปี <strong className="num">{goalYear}</strong>
+                {ageAtGoal > 0 && <> (ตอนนั้นคุณอายุ {ageAtGoal} ปี)</>}
               </p>
-            )}
-            {!profile.birth_date && (
-              <p className="text-sm text-amber-600 dark:text-amber-400">ต้องกรอกวันเกิดด้านบนก่อน ระบบถึงจะคำนวณเส้นทางให้ได้</p>
             )}
 
             <button onClick={saveProfile} disabled={updateProfile.isPending} className="btn-primary">

@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Rocket, Settings as SettingsIcon, CheckCircle2, AlertTriangle, Flag } from 'lucide-react'
+import { Rocket, Settings as SettingsIcon, CheckCircle2, AlertTriangle, Flag, Landmark } from 'lucide-react'
 import { useFinanceData } from '../hooks/useData'
 import { PageHeader, Spinner, ErrorBox, Section, Empty, StatCard, ProgressBar } from '../components/ui'
 import { ChartCard, TrendLines, DataTable } from '../components/charts'
 import { useChartColors } from '../lib/chartTheme'
-import { milestone } from '../lib/calc'
-import { fmt0, fmtPct, fmtDate, fmtDuration } from '../lib/format'
+import { milestone, savingsAccum, totalAccum, balanceSheet, netWorthGoal } from '../lib/calc'
+import { fmt0, fmtPct, fmtDuration } from '../lib/format'
 
 export default function Milestone() {
   const { data, isLoading, error, refetch } = useFinanceData()
@@ -16,6 +16,14 @@ export default function Milestone() {
     () => (data ? milestone(data.profile, data.categories, data.entries, data.carryOver) : null),
     [data],
   )
+
+  // ความมั่งคั่งสุทธิ ณ ตอนนี้ — คิดแบบเดียวกับหน้าความมั่งคั่งสุทธิ (ปีปัจจุบัน)
+  const nw = useMemo(() => {
+    if (!data) return null
+    const accum = savingsAccum(new Date().getFullYear(), data.categories, data.entries, data.carryOver)
+    const bs = balanceSheet(data.assets ?? [], data.portfolio ?? [], totalAccum(accum))
+    return { netWorth: bs.netWorth, goal: netWorthGoal(data.profile, bs.netWorth) }
+  }, [data])
 
   if (isLoading) return <Spinner />
   if (error) return <ErrorBox error={error} onRetry={refetch} />
@@ -28,7 +36,7 @@ export default function Milestone() {
           <Empty
             icon={Rocket}
             title="ยังไม่ได้ตั้งเป้าหมายระยะยาว"
-            hint="บอกวันเกิด อายุที่อยากไปให้ถึง และจำนวนเงินที่ตั้งใจจะมี แล้วระบบจะคำนวณให้ว่าต้องออมเดือนละเท่าไร และตอนนี้กำลังไปถูกทางหรือไม่"
+            hint="บอกจำนวนเงินที่ตั้งใจจะมี และอยากมีให้ได้ภายในปีไหน แล้วระบบจะคำนวณให้ว่าต้องออมเดือนละเท่าไร และตอนนี้กำลังไปถูกทางหรือไม่"
             action={
               <Link to="/settings" className="btn-primary">
                 <SettingsIcon size={16} /> ตั้งเป้าหมาย
@@ -36,6 +44,7 @@ export default function Milestone() {
             }
           />
         </Section>
+        <div className="mt-5"><NetWorthGoalCard nw={nw} /></div>
       </>
     )
   }
@@ -48,10 +57,11 @@ export default function Milestone() {
           <Empty
             icon={Flag}
             title="เลยวันเป้าหมายมาแล้ว"
-            hint={`เป้าหมายเดิมกำหนดไว้ ${fmtDate(m.goalDate)} — ตั้งเป้าหมายใหม่เพื่อวางแผนช่วงถัดไป`}
+            hint={`เป้าหมายเดิมกำหนดไว้ภายในปี ${m.goalDate.getFullYear()} — ตั้งเป้าหมายใหม่เพื่อวางแผนช่วงถัดไป`}
             action={<Link to="/settings" className="btn-primary"><SettingsIcon size={16} /> ตั้งเป้าใหม่</Link>}
           />
         </Section>
+        <div className="mt-5"><NetWorthGoalCard nw={nw} /></div>
       </>
     )
   }
@@ -67,7 +77,7 @@ export default function Milestone() {
     <>
       <PageHeader
         title="เส้นทางสู่เป้าหมาย"
-        subtitle={`เป้าหมาย ${fmt0(m.target)} บาท ตอนอายุ ${m.targetAge} ปี (${fmtDate(m.goal.date)})`}
+        subtitle={`เป้าหมาย ${fmt0(m.target)} บาท ภายในปี ${m.goal.year}${m.ageAtGoal ? ` (อายุ ${m.ageAtGoal} ปี)` : ''}`}
       >
         <Link to="/settings" className="btn-outline">
           <SettingsIcon size={16} /> แก้เป้าหมาย
@@ -138,6 +148,9 @@ export default function Milestone() {
           />
         </div>
 
+        {/* ---------- เป้าหมายความมั่งคั่งสุทธิ ---------- */}
+        <NetWorthGoalCard nw={nw} />
+
         {/* ---------- กราฟเส้นทาง ---------- */}
         <ChartCard
           title="เส้นทางเงินสะสม"
@@ -180,5 +193,66 @@ export default function Milestone() {
 
       </div>
     </>
+  )
+}
+
+/** การ์ดเป้าหมายความมั่งคั่งสุทธิ (สินทรัพย์ทั้งหมด − หนี้สิน) ตั้งค่าได้ที่หน้าตั้งค่า */
+function NetWorthGoalCard({ nw }) {
+  if (!nw) return null
+  const { netWorth, goal } = nw
+
+  if (!goal.configured || goal.expired) {
+    return (
+      <div className="card-pad flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Landmark size={20} className="mt-0.5 shrink-0 text-emerald-500" />
+          <div>
+            <p className="font-semibold">เป้าหมายความมั่งคั่งสุทธิ</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {goal.expired
+                ? `เป้าเดิมกำหนดไว้ภายในปี ${goal.targetYear} ซึ่งผ่านมาแล้ว — ตั้งเป้าใหม่ได้ที่หน้าตั้งค่า`
+                : 'ยังไม่ได้ตั้ง — นับสินทรัพย์ทุกอย่าง (รวมบ้าน ที่ดิน) แล้วหักหนี้สินออก'}
+            </p>
+          </div>
+        </div>
+        <Link to="/settings" className="btn-outline">
+          <SettingsIcon size={16} /> ตั้งเป้าหมาย
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`card-pad border-2 ${
+        goal.reached
+          ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30'
+          : 'border-indigo-200 dark:border-indigo-900'
+      }`}
+    >
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <Link to="/balance" className="flex items-center gap-2 font-semibold hover:underline">
+          <Landmark size={17} className={goal.reached ? 'text-emerald-600' : 'text-emerald-500'} />
+          เป้าหมายความมั่งคั่งสุทธิ {fmt0(goal.target)} บาท ภายในปี {goal.targetYear}
+        </Link>
+        <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{fmtPct(goal.progress)}</span>
+      </div>
+      <ProgressBar value={Math.max(0, netWorth)} max={goal.target} tone={goal.reached ? 'income' : 'brand'} showPct={false} height="h-3" />
+      <div className="num mt-1.5 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span>{fmt0(netWorth)}</span>
+        <span>{fmt0(goal.target)}</span>
+      </div>
+      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+        {goal.reached ? (
+          <>ถึงเป้าแล้ว เกินอยู่ <strong className="num">{fmt0(netWorth - goal.target)}</strong> บาท</>
+        ) : (
+          <>
+            ยังขาดอีก <strong className="num">{fmt0(goal.remain)}</strong> บาท ·
+            เหลือ {fmtDuration(goal.monthsLeft)} · ต้องเพิ่มเดือนละประมาณ{' '}
+            <strong className="num">{fmt0(goal.perMonth)}</strong> บาท
+          </>
+        )}
+      </p>
+    </div>
   )
 }

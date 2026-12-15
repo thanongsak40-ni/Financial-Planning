@@ -448,23 +448,37 @@ export function rebalance(groups, categories, totalValue) {
 // ---------------------------------------------------------------------------
 
 /**
- * เส้นเวลารายเดือนจากต้นปีนี้ → เดือนที่อายุครบเป้า
+ * ปีเป้าหมายระยะยาว — ใช้ target_year ("ภายในปี ...") เป็นหลัก
+ * ถ้ายังไม่มี (ข้อมูลเก่าก่อน migration 011) ให้คำนวณจากวันเกิด + อายุเป้าหมายแทน
+ */
+export function goalYearOf(profile) {
+  const ty = Number(profile?.target_year)
+  if (ty) return ty
+  if (profile?.birth_date && profile?.target_age) {
+    const y = new Date(profile.birth_date).getFullYear() + Number(profile.target_age)
+    if (Number.isFinite(y)) return y
+  }
+  return null
+}
+
+/**
+ * เส้นเวลารายเดือนจากต้นปีนี้ → ธันวาคมของปีเป้าหมาย
  *   actual    = สะสมจริง (เฉพาะเดือนที่ผ่านมาแล้ว)
  *   projected = สะสมตามตัวเลขที่กรอกไว้ทั้งหมด (รวมอนาคต)
  *   required  = เส้นตรงจากจุดเริ่มไปยังเป้าหมาย
  */
 export function milestone(profile, categories, entries, carryOver, today = new Date()) {
-  const { birth_date, target_age, target_amount } = profile || {}
-  if (!birth_date || !target_age || !target_amount) return { configured: false }
+  const target = Number(profile?.target_amount)
+  const goalYear = goalYearOf(profile)
+  if (!target || !goalYear) return { configured: false }
 
-  const birth = new Date(birth_date)
-  const targetAge = Number(target_age)
-  const target = Number(target_amount)
-  if (Number.isNaN(birth.getTime()) || !targetAge || !target) return { configured: false }
+  // "ภายในปี" = ภายในสิ้นปีนั้น
+  const goalDate = new Date(goalYear, 11, 31)
+  const goalMonth = 12
 
-  const goalDate = new Date(birth.getFullYear() + targetAge, birth.getMonth(), birth.getDate())
-  const goalYear = goalDate.getFullYear()
-  const goalMonth = goalDate.getMonth() + 1
+  // อายุตอนถึงเป้า — แสดงประกอบเท่านั้น ถ้าไม่ได้กรอกวันเกิดก็ไม่เป็นไร
+  const birth = profile?.birth_date ? new Date(profile.birth_date) : null
+  const ageAtGoal = birth && !Number.isNaN(birth.getTime()) ? goalYear - birth.getFullYear() : null
 
   const thisYear = today.getFullYear()
   const thisMonth = today.getMonth() + 1
@@ -526,7 +540,7 @@ export function milestone(profile, categories, entries, carryOver, today = new D
     expired: false,
     goal: { year: goalYear, month: goalMonth, date: goalDate },
     now: { year: thisYear, month: thisMonth },
-    targetAge,
+    ageAtGoal,
     target,
     monthsLeft,
     currentAccum,

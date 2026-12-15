@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState } from 'react'
 import { useFinanceData } from './useData'
+import { goalYearOf } from '../lib/calc'
 
 const YearContext = createContext(null)
 
@@ -11,17 +12,14 @@ export function YearProvider({ children }) {
     return saved && saved > 1900 && saved < 2200 ? saved : thisYear
   })
 
-  /** ปีที่เลือกได้ = ปีที่มีข้อมูล + ปีปัจจุบัน + ปีอนาคตจนถึงปีที่อายุครบเป้า */
+  /** ปีที่เลือกได้ = ปีที่มีข้อมูล + ปีปัจจุบัน + ปีอนาคตจนถึงปีเป้าหมายระยะยาว */
   const years = useMemo(() => {
     const set = new Set([thisYear, year])
     for (const e of data?.entries ?? []) set.add(Number(e.year))
     for (const c of data?.carryOver ?? []) set.add(Number(c.year))
-    const p = data?.profile
-    if (p?.birth_date && p?.target_age) {
-      const goalYear = new Date(p.birth_date).getFullYear() + Number(p.target_age)
-      if (Number.isFinite(goalYear)) {
-        for (let y = thisYear; y <= goalYear; y++) set.add(y)
-      }
+    const goalYear = goalYearOf(data?.profile)
+    if (goalYear) {
+      for (let y = thisYear; y <= goalYear; y++) set.add(y)
     }
     return [...set].filter(Boolean).sort((a, b) => b - a)
   }, [data, thisYear, year])

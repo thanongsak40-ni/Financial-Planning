@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle, X, Rocket } from 'lucide-react'
 import { useFinanceData, useSetSetting } from '../hooks/useData'
 import { ProgressBar } from './ui'
+import { goalYearOf } from '../lib/calc'
 
 /**
  * เช็กลิสต์เริ่มต้นใช้งาน — แสดงบนหน้าภาพรวมจนกว่าจะทำครบหรือกดปิด
@@ -21,16 +22,16 @@ export function useOnboardingSteps() {
     {
       key: 'birth',
       label: 'กรอกวันเกิด',
-      hint: 'ใช้คำนวณว่าเหลือเวลาอีกเท่าไรถึงเป้าหมาย',
+      hint: 'ใช้บอกว่าจะถึงเป้าหมายตอนอายุเท่าไร',
       to: '/settings',
       done: Boolean(p?.birth_date),
     },
     {
       key: 'goal',
       label: 'ตั้งเป้าหมายระยะยาว',
-      hint: 'อยากมีเงินเท่าไรตอนอายุเท่าไร',
+      hint: 'อยากมีเงินเท่าไร ภายในปีไหน',
       to: '/settings',
-      done: Boolean(p?.target_age && p?.target_amount),
+      done: Boolean(goalYearOf(p) && p?.target_amount),
     },
     {
       key: 'categories',

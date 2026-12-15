@@ -13,7 +13,8 @@ create table if not exists public.profiles (
   id            uuid primary key references auth.users(id) on delete cascade,
   display_name  text,
   birth_date    date,
-  target_age    int,
+  target_age    int,           -- เดิม: เป้าหมายตามอายุ (ใช้ target_year แทนแล้ว)
+  target_year   int,           -- เป้าหมายระยะยาว: ภายในสิ้นปีนี้ (migration 011)
   target_amount numeric(14,2),
   currency      text not null default 'THB',
   created_at    timestamptz not null default now(),
