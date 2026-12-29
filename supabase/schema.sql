@@ -92,6 +92,10 @@ create table if not exists public.portfolio (
   units        numeric,
   last_price   numeric,
   year         int,
+  -- migration 012: พอร์ตแบบรายชื่อ — ไม่ต้องกรอกราคาแล้ว
+  status       text not null default 'holding' check (status in ('holding','watchlist')),
+  note         text,
+  images       text[] not null default '{}',
   updated_at   timestamptz not null default now()
 );
 

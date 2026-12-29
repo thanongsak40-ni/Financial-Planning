@@ -465,7 +465,8 @@ function ItemModal({ state, portfolioTotal, onClose, onSave, onDelete }) {
           />
         </Field>
 
-        {!isLiability && (
+        {/* พอร์ตเป็นรายชื่อหุ้นแล้ว ไม่มีมูลค่า — โชว์ตัวเลือกนี้เฉพาะรายการเก่าที่ยังผูกอยู่ ให้เอาติ๊กออกได้ */}
+        {!isLiability && form.from_portfolio && (
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
             <input
               type="checkbox"

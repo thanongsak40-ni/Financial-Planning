@@ -11,7 +11,7 @@ import { PageHeader, Spinner, ErrorBox, StatCard, Section, ProgressBar, Empty, M
 import { ChartCard, MonthlyBars, TrendLines, DonutChart, DataTable } from '../components/charts'
 import { useChartColors, capSeries } from '../lib/chartTheme'
 import { dashboard, liquidityBreakdown, milestone, MONTHS, MONTHS_FULL } from '../lib/calc'
-import { fmt0, fmtPct, fmtSigned, fmtAgo } from '../lib/format'
+import { fmt0, fmtPct } from '../lib/format'
 
 export default function Dashboard() {
   const { year, thisYear } = useYear()
@@ -47,14 +47,6 @@ export default function Dashboard() {
 
   const alloc = capSeries(d.allocation.items, 6)
   const expenses = capSeries(d.expenseByCat, 6)
-
-  // ราคาพอร์ตกรอกเอง จึงบอกด้วยว่าอัปเดตครั้งล่าสุดเมื่อไร — ตัวเลขกำไรจะได้ไม่ถูกอ่านว่าสดกว่าความจริง
-  const portfolioAgo = fmtAgo(
-    (data.portfolio ?? []).reduce((latest, p) => {
-      const t = p.updated_at ? new Date(p.updated_at) : null
-      return t && (!latest || t > latest) ? t : latest
-    }, null),
-  )
 
   // ---- เช็กสุขภาพการเงิน 6 ข้อ — เกณฑ์ตรงกับการ์ดในหน้าความมั่งคั่งสุทธิ ----
   // สภาพคล่อง = เงินทุกก้อนที่ถอนได้ทันที (กว้างกว่าเงินสำรองฉุกเฉิน
@@ -112,15 +104,9 @@ export default function Dashboard() {
     },
   ]
 
-  // ตัวที่กำไรมากสุด 2 ตัว และขาดทุนมากสุด 1 ตัว (items เรียงตามกำไรจากมากไปน้อยมาแล้ว)
-  const movers = (() => {
-    const items = d.portfolio.items
-    if (items.length < 3) return []
-    const out = items.slice(0, 2).map((i) => ({ ...i, tag: 'กำไรสุด' }))
-    const worst = items[items.length - 1]
-    if (worst.gain < 0) out.push({ ...worst, tag: 'ขาดทุนสุด' })
-    return out.map((m, i) => ({ ...m, tag: i === 1 ? '' : m.tag }))
-  })()
+  // พอร์ตเป็นรายชื่อหุ้น ไม่มีราคาแล้ว — แยกตัวที่ถืออยู่กับตัวที่อยากซื้อ
+  const holdings = (data.portfolio ?? []).filter((p) => p.status !== 'watchlist')
+  const watchlist = (data.portfolio ?? []).filter((p) => p.status === 'watchlist')
 
   return (
     <>
@@ -384,64 +370,32 @@ export default function Dashboard() {
 
             <Section
               title="พอร์ตลงทุน"
-              subtitle={
-                portfolioAgo
-                  ? `${d.portfolio.items.length} รายการ · อัปเดตราคาล่าสุด ${portfolioAgo}`
-                  : `${d.portfolio.items.length} รายการ`
-              }
+              subtitle={`ถืออยู่ ${holdings.length} ตัว · อยากซื้อ ${watchlist.length} ตัว`}
               right={<Link to="/portfolio" className="btn-ghost text-sm">ดูพอร์ต <ArrowRight size={14} /></Link>}
             >
-              {d.portfolio.items.length === 0 ? (
+              {holdings.length + watchlist.length === 0 ? (
                 <Empty icon={TrendingUp} title="ยังไม่มีรายการในพอร์ต" />
               ) : (
-                <>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">ต้นทุน</p>
-                      <p className="num mt-1 font-semibold">{fmt0(d.portfolio.realCost)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">มูลค่าปัจจุบัน</p>
-                      <p className="num mt-1 font-semibold">{fmt0(d.portfolio.totalValue)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">กำไร/ขาดทุน</p>
-                      <p className={`num mt-1 font-semibold ${d.portfolio.realGain >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                        {fmtSigned(d.portfolio.realGain)}
-                        <span className="ml-1 text-xs font-normal">({fmtPct(d.portfolio.realPct)})</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* แถบเทียบต้นทุนกับมูลค่า — เห็นภาพว่ากำไรคิดเป็นสัดส่วนเท่าไรของเงินที่ลงไป */}
-                  <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                    <div
-                      className="bg-slate-400 dark:bg-slate-600"
-                      style={{ width: `${(Math.min(d.portfolio.realCost, d.portfolio.totalValue) / Math.max(d.portfolio.realCost, d.portfolio.totalValue, 1)) * 100}%` }}
-                    />
-                    <div
-                      className={`${d.portfolio.realGain >= 0 ? 'bg-emerald-500' : 'bg-rose-500'} ml-0.5`}
-                      style={{ width: `${(Math.abs(d.portfolio.realGain) / Math.max(d.portfolio.realCost, d.portfolio.totalValue, 1)) * 100}%` }}
-                    />
-                  </div>
-
-                  {movers.length > 0 && (
-                    <ul className="mt-4 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                      {movers.map((m) => (
-                        <li key={m.id} className="flex items-center gap-2 text-sm">
-                          <span className="w-12 shrink-0 text-xs text-slate-400 dark:text-slate-500">{m.tag}</span>
-                          <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                          <span className={`num shrink-0 font-medium ${m.gain >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                            {fmtSigned(m.gain)}
-                          </span>
-                          <span className={`num w-14 shrink-0 text-right text-xs ${m.gain >= 0 ? 'text-emerald-600/70 dark:text-emerald-400/70' : 'text-rose-600/70 dark:text-rose-400/70'}`}>
-                            {fmtPct(m.pct)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
+                <div className="space-y-4">
+                  {[
+                    { key: 'holding', label: 'ถืออยู่', list: holdings, tone: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
+                    { key: 'watchlist', label: 'อยากซื้อ', list: watchlist, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' },
+                  ]
+                    .filter((g) => g.list.length > 0)
+                    .map((g) => (
+                      <div key={g.key}>
+                        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{g.label}</p>
+                        <ul className="flex flex-wrap gap-1.5">
+                          {g.list.slice(0, 12).map((p) => (
+                            <li key={p.id} className={`rounded-md px-2 py-1 text-sm font-medium ${g.tone}`}>{p.name}</li>
+                          ))}
+                          {g.list.length > 12 && (
+                            <li className="px-1 py-1 text-sm text-slate-400">+{g.list.length - 12}</li>
+                          )}
+                        </ul>
+                      </div>
+                    ))}
+                </div>
               )}
             </Section>
           </div>
