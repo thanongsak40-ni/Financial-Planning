@@ -12,12 +12,14 @@ import { yearlyReturns, readReturnRows, parseAmount } from '../lib/returns'
 /**
  * ผลตอบแทนพอร์ตรายปี — กรอกเองทั้งหมด ไม่ดึงตัวเลขจากเมนูอื่น
  *
- * แก้ได้ทุกช่องตลอดเวลา แก้ปีเก่าแล้วยอดยกมาของปีถัด ๆ ไปขยับตามทันที
+ * กรอกเงินลงทุนกับมูลค่าพอร์ตสิ้นปี แล้วระบบคิดผลตอบแทนให้
+ * แก้ได้ตลอดเวลา แก้มูลค่าปีเก่าแล้วยอดยกมาของปีถัดไปขยับตามทันที
  * เก็บเป็นเอกสารเดียวใน settings แบบเดียวกับหน้าคำนวณผลตอบแทน
  */
 
 const SETTING_KEY = 'portfolio_returns'
 const SAVE_DELAY = 800
+const NOT_YET = 'ยังไม่ได้ใส่มูลค่าสิ้นปี'
 
 /** +12.34% / −5.00% */
 const pctText = (v) =>
@@ -34,7 +36,7 @@ export default function YearlyReturns({ settings }) {
   const lastYear = r.years.at(-1)?.year
 
   const addYear = (year) =>
-    update((prev) => [...prev, { id: newId('y'), year, invested: null, gain: null, rate: null }])
+    update((prev) => [...prev, { id: newId('y'), year, invested: null, value: null }])
   const patch = (id, fields) => update((prev) => prev.map((x) => (x.id === id ? { ...x, ...fields } : x)))
   const remove = (id) => update((prev) => prev.filter((x) => x.id !== id))
 
@@ -44,7 +46,7 @@ export default function YearlyReturns({ settings }) {
         <Empty
           icon={LineChart}
           title="ยังไม่มีข้อมูลผลตอบแทน"
-          hint="ใส่เงินลงทุนและผลตอบแทนของแต่ละปี ระบบคิดเป็น % ให้ และยกยอดรวมไปปีถัดไปเอง"
+          hint="ใส่เงินลงทุนและมูลค่าพอร์ตสิ้นปีของแต่ละปี ระบบคิดผลตอบแทนให้ และยกยอดไปปีถัดไปเอง"
           action={
             <button onClick={() => addYear(thisYear)} className="btn-primary">
               <Plus size={16} /> เริ่มที่ปี {thisYear}
@@ -60,39 +62,44 @@ export default function YearlyReturns({ settings }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="ยอดรวมพอร์ต" value={r.closing} hint={`สิ้นปี ${lastYear}`} />
+        <StatCard
+          label="มูลค่าพอร์ต"
+          value={r.latest ? r.latest.value : '—'}
+          unit={r.latest ? '฿' : null}
+          hint={r.latest ? `สิ้นปี ${r.latest.year}` : NOT_YET}
+        />
         <StatCard
           label="กำไรรวม"
-          value={fmtSigned(r.totalGain)}
+          value={r.latest ? fmtSigned(r.latest.gain) : '—'}
           unit={null}
-          tone={toneOf(r.totalGain)}
-          hint={`จากเงินที่ใส่ ${fmt0(r.totalInvested)}`}
+          tone={toneOf(r.latest?.gain)}
+          hint={r.latest ? `จากเงินที่ใส่ ${fmt0(r.latest.invested)}` : NOT_YET}
         />
         <StatCard
           label="เฉลี่ยต่อปี"
           value={pctText(r.average)}
           unit={null}
           tone={toneOf(r.average)}
-          hint={r.counted ? `เฉลี่ยจาก ${r.counted} ปี` : 'ยังไม่ได้ใส่ผลตอบแทน'}
+          hint={r.counted ? `เฉลี่ยจาก ${r.counted} ปี` : NOT_YET}
         />
         <StatCard
           label="ทบต้นต่อปี"
           value={pctText(r.compound)}
           unit={null}
           tone={toneOf(r.compound)}
-          hint={r.counted ? `สะสม ${r.counted} ปี ${pctText(r.cumulative)}` : 'ยังไม่ได้ใส่ผลตอบแทน'}
+          hint={r.counted ? `สะสม ${r.counted} ปี ${pctText(r.cumulative)}` : NOT_YET}
         />
       </div>
 
       <Section
         title="ผลตอบแทนรายปี"
-        subtitle="ใส่ผลตอบแทนเป็นบาทหรือ % ก็ได้ อีกช่องคำนวณให้ · ขาดทุนหรือถอนเงินออกใส่ติดลบ"
+        subtitle="ใส่เงินลงทุนกับมูลค่าพอร์ตสิ้นปี ระบบคิดผลตอบแทนให้ · ถอนเงินออกให้ใส่เงินลงทุนติดลบ"
       >
         {/* แถวเดียวกันแสดงเป็นการ์ดบนจอแคบ และเป็นตารางเมื่อกล่องกว้างพอ
             วัดจากความกว้างกล่อง ไม่ใช่จอ เพราะเมนูข้างกินที่ไปไม่เท่ากัน */}
         <div className="@container">
           <div className={`hidden border-b border-slate-200 pb-2 dark:border-slate-800 ${GRID}`}>
-            {['ปี', 'ยอดยกมา', 'เงินลงทุนของปี', 'ผลตอบแทน (บาท)', 'ผลตอบแทน (%)', 'ยอดรวมสิ้นปี'].map((h, i) => (
+            {['ปี', 'ยอดยกมา', 'เงินลงทุนของปี', 'มูลค่าพอร์ตสิ้นปี', 'ผลตอบแทน'].map((h, i) => (
               <span key={h} className={`text-xs font-semibold text-slate-500 dark:text-slate-400 ${i ? 'text-right' : ''}`}>
                 {h}
               </span>
@@ -124,16 +131,18 @@ export default function YearlyReturns({ settings }) {
         </div>
 
         {r.gaps.length > 0 && (
-          <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-            <AlertTriangle size={14} className="mt-px shrink-0" />
-            ยังไม่มีปี {r.gaps.join(', ')} — ค่าเฉลี่ยและทบต้นนับเฉพาะปีที่กรอกไว้
-          </p>
+          <Warning>ยังไม่มีปี {r.gaps.join(', ')} — ค่าเฉลี่ยและทบต้นนับเฉพาะปีที่กรอกไว้</Warning>
+        )}
+        {r.skipped.length > 0 && (
+          <Warning>
+            ปี {r.skipped.join(', ')} ยังไม่ได้ใส่มูลค่าสิ้นปี — ผลตอบแทนของปีนั้นไปรวมอยู่ในปีถัดไป ทำให้ค่าเฉลี่ยคลาดเคลื่อน
+          </Warning>
         )}
 
         <div className="mt-4 space-y-1 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <p>ผลตอบแทน % = ผลตอบแทน ÷ (ยอดยกมา + เงินลงทุนของปี)</p>
+          <p>ผลตอบแทน = (มูลค่าพอร์ตสิ้นปี − ยอดยกมา − เงินลงทุนของปี) ÷ (ยอดยกมา + เงินลงทุนของปี)</p>
           <p>เฉลี่ยต่อปี = เอา % ของทุกปีมาบวกกันแล้วหารจำนวนปี</p>
-          <p>ทบต้นต่อปี = อัตราที่ถ้าได้เท่ากันทุกปี จะโตเท่ากับที่เกิดขึ้นจริง · ปีที่ยังไม่ใส่ผลตอบแทนไม่ถูกนับ</p>
+          <p>ทบต้นต่อปี = อัตราที่ถ้าได้เท่ากันทุกปี จะโตเท่ากับที่เกิดขึ้นจริง · ปีที่ยังไม่ใส่มูลค่าสิ้นปีไม่ถูกนับ</p>
         </div>
       </Section>
     </div>
@@ -141,7 +150,7 @@ export default function YearlyReturns({ settings }) {
 }
 
 const GRID =
-  '@3xl:grid @3xl:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_7rem_minmax(0,1.1fr)_2.25rem] @3xl:items-center @3xl:gap-3'
+  '@3xl:grid @3xl:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_2.25rem] @3xl:items-center @3xl:gap-3'
 
 // ---------------------------------------------------------------------------
 
@@ -211,8 +220,12 @@ function YearRow({ row, isFirst, usedYears, thisYear, onPatch, onRemove }) {
     return list
   }, [thisYear, row.year, usedYears])
 
-  const gainColor =
-    row.gain > 0 ? '!text-emerald-600 dark:!text-emerald-400' : row.gain < 0 ? '!text-rose-600 dark:!text-rose-400' : ''
+  const rateColor =
+    row.rate > 0
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : row.rate < 0
+        ? 'text-rose-600 dark:text-rose-400'
+        : 'text-slate-500 dark:text-slate-400'
 
   return (
     <li
@@ -230,36 +243,28 @@ function YearRow({ row, isFirst, usedYears, thisYear, onPatch, onRemove }) {
         </select>
       </div>
 
-      <Computed label="ยอดยกมา" value={isFirst ? '—' : fmtExact(row.opening, 2)} muted />
+      <Computed label="ยอดยกมา" value={isFirst ? '—' : fmtExact(row.opening, 2)} className="text-slate-500 dark:text-slate-400" />
 
-      <Cell label="เงินลงทุนของปี" className="col-span-2 @3xl:col-span-1">
+      <Cell label="เงินลงทุนของปี">
         <AmountInput
           value={row.invested}
           onChange={(invested) => onPatch({ invested })}
+          allowNegative
+          placeholder="0"
           aria-label={`เงินลงทุนของปี ${row.year}`}
         />
       </Cell>
 
-      <Cell label="ผลตอบแทน (บาท)">
+      <Cell label="มูลค่าพอร์ตสิ้นปี">
         <AmountInput
-          value={row.gain}
-          onChange={(gain) => onPatch({ gain, rate: null })}
-          className={gainColor}
-          aria-label={`ผลตอบแทนปี ${row.year} เป็นบาท`}
+          value={row.value}
+          onChange={(value) => onPatch({ value })}
+          placeholder="ใส่มูลค่า"
+          aria-label={`มูลค่าพอร์ตสิ้นปี ${row.year}`}
         />
       </Cell>
 
-      <Cell label="ผลตอบแทน (%)">
-        <AmountInput
-          value={row.rate === null ? null : row.rate * 100}
-          onChange={(rate) => onPatch({ rate, gain: null })}
-          className={gainColor}
-          suffix="%"
-          aria-label={`ผลตอบแทนปี ${row.year} เป็นเปอร์เซ็นต์`}
-        />
-      </Cell>
-
-      <Computed label="ยอดรวมสิ้นปี" value={fmtExact(row.closing, 2)} />
+      <Computed label="ผลตอบแทน" value={pctText(row.rate)} className={`font-semibold ${rateColor}`} />
 
       <div className="absolute top-3.5 right-2 @3xl:static">
         <ConfirmButton
@@ -275,9 +280,9 @@ function YearRow({ row, isFirst, usedYears, thisYear, onPatch, onRemove }) {
 }
 
 /** ช่องกรอก — จอแคบมีป้ายกำกับในตัว จอกว้างใช้หัวตารางแทน */
-function Cell({ label, className = '', children }) {
+function Cell({ label, children }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    <div className="min-w-0">
       <span className="mb-1 block text-xs text-slate-500 @3xl:hidden dark:text-slate-400">{label}</span>
       {children}
     </div>
@@ -285,29 +290,31 @@ function Cell({ label, className = '', children }) {
 }
 
 /** ตัวเลขที่ระบบคิดให้ ไม่ใช่ช่องกรอก */
-function Computed({ label, value, muted }) {
+function Computed({ label, value, className }) {
   return (
     <div className="col-span-2 flex min-w-0 items-baseline justify-between gap-2 @3xl:col-span-1 @3xl:block @3xl:text-right">
       <span className="text-xs text-slate-500 @3xl:hidden dark:text-slate-400">{label}</span>
-      <span
-        className={`num text-sm break-all ${
-          muted ? 'text-slate-500 dark:text-slate-400' : 'font-semibold text-slate-900 dark:text-slate-50'
-        }`}
-      >
-        {value}
-      </span>
+      <span className={`num text-sm break-all ${className}`}>{value}</span>
     </div>
+  )
+}
+
+function Warning({ children }) {
+  return (
+    <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <AlertTriangle size={14} className="mt-px shrink-0" />
+      <span>{children}</span>
+    </p>
   )
 }
 
 /**
  * ช่องตัวเลขที่แยก "ยังไม่กรอก" ออกจาก "ศูนย์" และใส่ติดลบได้บนมือถือ
  *
- * แป้นตัวเลขของ iPhone ไม่มีเครื่องหมายลบ จึงมีปุ่ม ± โผล่ตอนกำลังพิมพ์
- * ส่งค่าเฉพาะตอนพิมพ์ ไม่ส่งตอน blur — แค่แตะผ่านช่องที่ระบบคำนวณให้
- * ต้องไม่กลายเป็นการกรอกทับด้วยค่าที่ปัดเศษแล้ว
+ * แป้นตัวเลขของ iPhone ไม่มีเครื่องหมายลบ ช่องที่ติดลบได้จึงมีปุ่ม ± โผล่ตอนพิมพ์
+ * ส่งค่าเฉพาะตอนพิมพ์ ไม่ส่งตอน blur — แค่แตะผ่านช่องต้องไม่ถือเป็นการแก้ไข
  */
-function AmountInput({ value, onChange, suffix, className = '', ...props }) {
+function AmountInput({ value, onChange, allowNegative = false, ...props }) {
   const [text, setText] = useState('')
   const [focused, setFocused] = useState(false)
   const ref = useRef(null)
@@ -329,8 +336,7 @@ function AmountInput({ value, onChange, suffix, className = '', ...props }) {
         {...props}
         ref={ref}
         inputMode="decimal"
-        placeholder="0"
-        className={`input num text-right ${suffix ? '!pr-7' : ''} ${focused ? '!pl-10' : ''} ${className}`}
+        className={`input num text-right ${focused && allowNegative ? '!pl-10' : ''}`}
         value={focused ? text : fmtExact(value, 2)}
         onFocus={(e) => {
           setText(value === null || value === undefined ? '' : String(Math.round(value * 100) / 100))
@@ -340,14 +346,11 @@ function AmountInput({ value, onChange, suffix, className = '', ...props }) {
           // select() ดึงโฟกัสกลับมาด้วย — ถ้าย้ายไปช่องอื่นแล้วต้องไม่เรียก ไม่งั้นสองช่องแย่งกันไม่จบ
           requestAnimationFrame(() => document.activeElement === el && el.select())
         }}
-        onChange={(e) => type(e.target.value.replace(/−/g, '-').replace(/[^\d.,-]/g, ''))}
+        onChange={(e) => type(e.target.value.replace(/−/g, '-').replace(allowNegative ? /[^\d.,-]/g : /[^\d.,]/g, ''))}
         onBlur={() => setFocused(false)}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
-      {suffix && (
-        <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-slate-400">{suffix}</span>
-      )}
-      {focused && (
+      {focused && allowNegative && (
         <button
           type="button"
           tabIndex={-1}
