@@ -7,12 +7,14 @@ import { useFinanceData, useUpsertRow, useDeleteRow } from '../hooks/useData'
 import { useToast } from '../components/Toast'
 import { PageHeader, Spinner, ErrorBox, Section, Empty, Modal, Field, ConfirmButton, Tabs } from '../components/ui'
 import Lightbox from '../components/Lightbox'
+import YearlyReturns from '../components/YearlyReturns'
 import { newId, shrinkImage } from '../lib/retire'
 
 /**
- * พอร์ตลงทุน — รายชื่อหุ้นที่ถืออยู่ และหุ้นที่อยากซื้อ
+ * พอร์ตลงทุน — ผลตอบแทนรายปี รายชื่อหุ้นที่ถืออยู่ และหุ้นที่อยากซื้อ
  *
- * ไม่มีการกรอกมูลค่าหรือราคาแล้ว แต่ละตัวมีแค่ชื่อ กลุ่ม บันทึก และรูป
+ * ผลตอบแทนกรอกเป็นยอดรวมทั้งพอร์ตต่อปี (components/YearlyReturns.jsx)
+ * ส่วนหุ้นรายตัวไม่มีการกรอกมูลค่าหรือราคา มีแค่ชื่อ กลุ่ม บันทึก และรูป
  * รูปเก็บในถัง 'vision' โฟลเดอร์ <user_id>/ (ถังเดียวกับหน้าชีวิตหลังอิสรภาพ
  * สิทธิ์เดิมครอบคลุมอยู่แล้ว และปุ่มลบข้อมูลทั้งหมดก็ลบรูปพวกนี้ไปด้วย)
  */
@@ -42,7 +44,7 @@ export default function Portfolio() {
   const del = useDeleteRow('portfolio')
   const toast = useToast()
 
-  const [tab, setTab] = useState('holding')
+  const [tab, setTab] = useState('returns')
   const [editing, setEditing] = useState(null)
   const [viewer, setViewer] = useState(null) // { paths, index }
 
@@ -79,10 +81,12 @@ export default function Portfolio() {
 
   return (
     <>
-      <PageHeader title="พอร์ตลงทุน" subtitle="รายชื่อหุ้นที่ถืออยู่และที่อยากซื้อ — ไม่ต้องกรอกมูลค่าหรือราคา">
-        <button onClick={() => setEditing({ status: tab })} className="btn-primary">
-          <Plus size={16} /> เพิ่มหุ้น
-        </button>
+      <PageHeader title="พอร์ตลงทุน" subtitle="ผลตอบแทนรายปีของทั้งพอร์ต และรายชื่อหุ้นที่ถืออยู่กับที่อยากซื้อ">
+        {tab !== 'returns' && (
+          <button onClick={() => setEditing({ status: tab })} className="btn-primary">
+            <Plus size={16} /> เพิ่มหุ้น
+          </button>
+        )}
       </PageHeader>
 
       <div className="space-y-4">
@@ -91,13 +95,16 @@ export default function Portfolio() {
             value={tab}
             onChange={setTab}
             options={[
+              { value: 'returns', label: 'ผลตอบแทน' },
               { value: 'holding', label: `ถืออยู่ (${counts.holding})` },
               { value: 'watchlist', label: `อยากซื้อ (${counts.watchlist})` },
             ]}
           />
         </div>
 
-        {shown.length === 0 ? (
+        {tab === 'returns' ? (
+          <YearlyReturns settings={data.settings} />
+        ) : shown.length === 0 ? (
           <Section>
             <Empty
               icon={tab === 'holding' ? TrendingUp : ShoppingCart}
